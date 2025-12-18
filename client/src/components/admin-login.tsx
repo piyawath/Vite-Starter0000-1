@@ -1,48 +1,18 @@
 import { useState, useRef, useEffect } from "react";
-import { X, ShieldCheck, AlertCircle, Loader2 } from "lucide-react";
+import { X, ShieldCheck, AlertCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { useMutation } from "@tanstack/react-query";
-import { apiRequest } from "@/lib/queryClient";
 
 interface AdminLoginProps {
   onLogin: () => void;
   onCancel: () => void;
+  correctPin: string;
 }
 
-export function AdminLogin({ onLogin, onCancel }: AdminLoginProps) {
+export function AdminLogin({ onLogin, onCancel, correctPin }: AdminLoginProps) {
   const [pin, setPin] = useState<string[]>(["", "", "", ""]);
   const [error, setError] = useState(false);
   const [shake, setShake] = useState(false);
   const inputRefs = useRef<(HTMLInputElement | null)[]>([]);
-
-  const verifyPinMutation = useMutation({
-    mutationFn: async (pinValue: string) => {
-      const res = await apiRequest('POST', '/api/auth/verify-pin', { pin: pinValue });
-      return res.json() as Promise<{ valid: boolean }>;
-    },
-    onSuccess: (data) => {
-      if (data.valid) {
-        onLogin();
-      } else {
-        setError(true);
-        setShake(true);
-        setTimeout(() => {
-          setShake(false);
-          setPin(["", "", "", ""]);
-          inputRefs.current[0]?.focus();
-        }, 500);
-      }
-    },
-    onError: () => {
-      setError(true);
-      setShake(true);
-      setTimeout(() => {
-        setShake(false);
-        setPin(["", "", "", ""]);
-        inputRefs.current[0]?.focus();
-      }, 500);
-    },
-  });
 
   useEffect(() => {
     inputRefs.current[0]?.focus();
@@ -62,7 +32,17 @@ export function AdminLogin({ onLogin, onCancel }: AdminLoginProps) {
 
     if (index === 3 && value) {
       const fullPin = newPin.join("");
-      verifyPinMutation.mutate(fullPin);
+      if (fullPin === correctPin) {
+        onLogin();
+      } else {
+        setError(true);
+        setShake(true);
+        setTimeout(() => {
+          setShake(false);
+          setPin(["", "", "", ""]);
+          inputRefs.current[0]?.focus();
+        }, 500);
+      }
     }
   };
 
@@ -123,8 +103,7 @@ export function AdminLogin({ onLogin, onCancel }: AdminLoginProps) {
                   value={digit}
                   onChange={(e) => handleInputChange(index, e.target.value)}
                   onKeyDown={(e) => handleKeyDown(index, e)}
-                  disabled={verifyPinMutation.isPending}
-                  className={`w-14 h-14 text-center text-2xl font-bold rounded-xl border-2 bg-background transition-all focus:outline-none focus:ring-2 focus:ring-offset-2 disabled:opacity-50 ${
+                  className={`w-14 h-14 text-center text-2xl font-bold rounded-xl border-2 bg-background transition-all focus:outline-none focus:ring-2 focus:ring-offset-2 ${
                     error
                       ? "border-destructive focus:ring-destructive"
                       : "border-border focus:border-primary focus:ring-primary"
@@ -134,14 +113,7 @@ export function AdminLogin({ onLogin, onCancel }: AdminLoginProps) {
               ))}
             </div>
 
-            {verifyPinMutation.isPending && (
-              <div className="flex items-center justify-center gap-2 text-muted-foreground text-sm">
-                <Loader2 className="h-4 w-4 animate-spin" />
-                <span>Verifying...</span>
-              </div>
-            )}
-
-            {error && !verifyPinMutation.isPending && (
+            {error && (
               <div className="flex items-center justify-center gap-2 text-destructive text-sm animate-in fade-in duration-200">
                 <AlertCircle className="h-4 w-4" />
                 <span>Incorrect PIN. Please try again.</span>
