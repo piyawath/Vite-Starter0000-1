@@ -1,46 +1,28 @@
 import { useState, useRef } from "react";
-import { ArrowLeft, Copy, Check, Upload, Camera, X, CheckCircle, Home, Loader2 } from "lucide-react";
+import { ArrowLeft, Copy, Check, Upload, Camera, X, CheckCircle, Home } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
-import { PaymentSettings, PaymentRecord, PaymentStatus, generateQrRef, InsertPayment } from "@shared/schema";
+import { PaymentSettings, PaymentRecord, PaymentStatus, generateQrRef } from "@shared/schema";
 import { ThemeToggle } from "@/components/theme-toggle";
-import { useMutation } from "@tanstack/react-query";
-import { apiRequest, queryClient } from "@/lib/queryClient";
 
 type UserStep = "qr" | "upload" | "success";
 
 interface UserFlowProps {
   onBack: () => void;
+  onSubmit: (record: PaymentRecord) => void;
   initialHouse: string;
   paymentSettings: PaymentSettings;
 }
 
-export function UserFlow({ onBack, initialHouse, paymentSettings }: UserFlowProps) {
+export function UserFlow({ onBack, onSubmit, initialHouse, paymentSettings }: UserFlowProps) {
   const [step, setStep] = useState<UserStep>("qr");
   const [qrRef] = useState(() => generateQrRef());
   const [copied, setCopied] = useState(false);
   const [slipPreview, setSlipPreview] = useState<string | null>(null);
+  const [isUploading, setIsUploading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const { toast } = useToast();
-
-  const submitPaymentMutation = useMutation({
-    mutationFn: async (paymentData: InsertPayment) => {
-      const res = await apiRequest('POST', '/api/payments', paymentData);
-      return res.json() as Promise<PaymentRecord>;
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['/api/payments'] });
-      setStep("success");
-    },
-    onError: (error) => {
-      toast({
-        title: "Submission Failed",
-        description: error.message || "Failed to submit payment. Please try again.",
-        variant: "destructive",
-      });
-    },
-  });
 
   const handleCopy = async (text: string) => {
     await navigator.clipboard.writeText(text);
@@ -66,7 +48,12 @@ export function UserFlow({ onBack, initialHouse, paymentSettings }: UserFlowProp
   const handleSubmit = async () => {
     if (!slipPreview) return;
 
-    const paymentData: InsertPayment = {
+    setIsUploading(true);
+    
+    await new Promise(resolve => setTimeout(resolve, 1000));
+
+    const record: PaymentRecord = {
+      id: crypto.randomUUID(),
       houseNumber: initialHouse,
       qrRef: qrRef,
       slipUrl: slipPreview,
@@ -74,7 +61,9 @@ export function UserFlow({ onBack, initialHouse, paymentSettings }: UserFlowProp
       timestamp: Date.now(),
     };
 
-    submitPaymentMutation.mutate(paymentData);
+    onSubmit(record);
+    setIsUploading(false);
+    setStep("success");
   };
 
   const formatDate = (timestamp: number) => {
@@ -276,13 +265,13 @@ export function UserFlow({ onBack, initialHouse, paymentSettings }: UserFlowProp
 
               <Button
                 className="w-full h-12 rounded-xl font-semibold"
-                disabled={!slipPreview || submitPaymentMutation.isPending}
+                disabled={!slipPreview || isUploading}
                 onClick={handleSubmit}
                 data-testid="button-submit-payment"
               >
-                {submitPaymentMutation.isPending ? (
+                {isUploading ? (
                   <span className="flex items-center gap-2">
-                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span className="w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin" />
                     Submitting...
                   </span>
                 ) : (

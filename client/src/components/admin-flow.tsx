@@ -1,72 +1,53 @@
 import { useState } from "react";
-import { ArrowLeft, Clock, CheckCircle, XCircle, Settings, Users, Filter, Loader2, AlertCircle } from "lucide-react";
+import { ArrowLeft, Clock, CheckCircle, XCircle, Settings, Users, Filter } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { PaymentRecord, PaymentStatus, AdminUser, AppSettings, InsertAdmin, PaymentSettings } from "@shared/schema";
+import { PaymentRecord, PaymentStatus, AdminUser, PaymentSettings } from "@shared/schema";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { StatusBadge } from "@/components/status-badge";
 import { PaymentReview } from "@/components/payment-review";
 import { AdminSettings } from "@/components/admin-settings";
 import { AdminManagement } from "@/components/admin-management";
-import { useQuery, useMutation } from "@tanstack/react-query";
-import { apiRequest, queryClient } from "@/lib/queryClient";
 
 type AdminTab = "pending" | "approved" | "rejected" | "all" | "settings" | "admins";
 
 interface AdminFlowProps {
   onBack: () => void;
+  payments: PaymentRecord[];
+  admins: AdminUser[];
+  onUpdateStatus: (id: string, status: PaymentStatus) => void;
+  onAddAdmin: (admin: Omit<AdminUser, "id" | "joinedAt">) => void;
+  onUpdatePin: (pin: string) => void;
+  paymentSettings: PaymentSettings;
+  onUpdatePaymentSettings: (settings: PaymentSettings) => void;
 }
 
-export function AdminFlow({ onBack }: AdminFlowProps) {
+export function AdminFlow({
+  onBack,
+  payments,
+  admins,
+  onUpdateStatus,
+  onAddAdmin,
+  onUpdatePin,
+  paymentSettings,
+  onUpdatePaymentSettings,
+}: AdminFlowProps) {
   const [activeTab, setActiveTab] = useState<AdminTab>("pending");
   const [selectedPayment, setSelectedPayment] = useState<PaymentRecord | null>(null);
-
-  const { data: payments = [], isLoading: paymentsLoading, isError: paymentsError } = useQuery<PaymentRecord[]>({
-    queryKey: ['/api/payments'],
-  });
-
-  const { data: admins = [], isLoading: adminsLoading, isError: adminsError } = useQuery<AdminUser[]>({
-    queryKey: ['/api/admins'],
-  });
-
-  const { data: settings, isLoading: settingsLoading, isError: settingsError } = useQuery<AppSettings>({
-    queryKey: ['/api/settings'],
-  });
-
-  const updateStatusMutation = useMutation({
-    mutationFn: async ({ id, status }: { id: string; status: PaymentStatus }) => {
-      const res = await apiRequest('PATCH', `/api/payments/${id}/status`, { status });
-      return res.json();
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['/api/payments'] });
-    },
-  });
-
-  const addAdminMutation = useMutation({
-    mutationFn: async (adminData: InsertAdmin) => {
-      const res = await apiRequest('POST', '/api/admins', adminData);
-      return res.json();
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['/api/admins'] });
-    },
-  });
-
-  const updateSettingsMutation = useMutation({
-    mutationFn: async (data: { adminPin?: string; paymentSettings?: PaymentSettings }) => {
-      const res = await apiRequest('PATCH', '/api/settings', data);
-      return res.json();
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['/api/settings'] });
-    },
-  });
 
   const pendingPayments = payments.filter((p) => p.status === PaymentStatus.Pending);
   const approvedPayments = payments.filter((p) => p.status === PaymentStatus.Approved);
   const rejectedPayments = payments.filter((p) => p.status === PaymentStatus.Rejected);
+
+  const formatDate = (timestamp: number) => {
+    return new Date(timestamp).toLocaleDateString("en-US", {
+      month: "short",
+      day: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  };
 
   const formatTimeAgo = (timestamp: number) => {
     const seconds = Math.floor((Date.now() - timestamp) / 1000);
@@ -80,20 +61,8 @@ export function AdminFlow({ onBack }: AdminFlowProps) {
   };
 
   const handleReviewComplete = (id: string, status: PaymentStatus) => {
-    updateStatusMutation.mutate({ id, status });
+    onUpdateStatus(id, status);
     setSelectedPayment(null);
-  };
-
-  const handleAddAdmin = (newAdmin: Omit<AdminUser, "id" | "joinedAt">) => {
-    addAdminMutation.mutate(newAdmin);
-  };
-
-  const handleUpdatePin = (pin: string) => {
-    updateSettingsMutation.mutate({ adminPin: pin });
-  };
-
-  const handleUpdatePaymentSettings = (paymentSettings: PaymentSettings) => {
-    updateSettingsMutation.mutate({ paymentSettings });
   };
 
   const PaymentCard = ({ payment }: { payment: PaymentRecord }) => (
@@ -132,30 +101,7 @@ export function AdminFlow({ onBack }: AdminFlowProps) {
     </div>
   );
 
-  const LoadingState = () => (
-    <div className="flex flex-col items-center justify-center py-16">
-      <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
-      <p className="text-sm text-muted-foreground mt-2">Loading...</p>
-    </div>
-  );
-
-  const ErrorState = ({ message }: { message: string }) => (
-    <div className="flex flex-col items-center justify-center py-16 text-center">
-      <div className="w-16 h-16 bg-destructive/10 rounded-full flex items-center justify-center mb-4">
-        <AlertCircle className="h-8 w-8 text-destructive" />
-      </div>
-      <h3 className="font-semibold text-foreground mb-1">Error</h3>
-      <p className="text-sm text-muted-foreground max-w-xs">{message}</p>
-    </div>
-  );
-
   const renderPaymentsList = (paymentsList: PaymentRecord[], emptyIcon: any, emptyTitle: string, emptyDesc: string) => {
-    if (paymentsLoading) {
-      return <LoadingState />;
-    }
-    if (paymentsError) {
-      return <ErrorState message="Failed to load payments. Please try again." />;
-    }
     if (paymentsList.length === 0) {
       return <EmptyState icon={emptyIcon} title={emptyTitle} description={emptyDesc} />;
     }
@@ -183,19 +129,19 @@ export function AdminFlow({ onBack }: AdminFlowProps) {
       <div className="p-4 grid grid-cols-3 gap-3">
         <Card className="p-4 text-center">
           <div className="text-2xl font-bold text-warning" data-testid="stat-pending">
-            {paymentsLoading ? "-" : pendingPayments.length}
+            {pendingPayments.length}
           </div>
           <p className="text-xs text-muted-foreground">Pending</p>
         </Card>
         <Card className="p-4 text-center">
           <div className="text-2xl font-bold text-success" data-testid="stat-approved">
-            {paymentsLoading ? "-" : approvedPayments.length}
+            {approvedPayments.length}
           </div>
           <p className="text-xs text-muted-foreground">Approved</p>
         </Card>
         <Card className="p-4 text-center">
           <div className="text-2xl font-bold text-destructive" data-testid="stat-rejected">
-            {paymentsLoading ? "-" : rejectedPayments.length}
+            {rejectedPayments.length}
           </div>
           <p className="text-xs text-muted-foreground">Rejected</p>
         </Card>
@@ -263,27 +209,15 @@ export function AdminFlow({ onBack }: AdminFlowProps) {
           </TabsContent>
 
           <TabsContent value="admins" className="p-4 mt-0">
-            {adminsLoading ? (
-              <LoadingState />
-            ) : adminsError ? (
-              <ErrorState message="Failed to load admins. Please try again." />
-            ) : (
-              <AdminManagement admins={admins} onAddAdmin={handleAddAdmin} />
-            )}
+            <AdminManagement admins={admins} onAddAdmin={onAddAdmin} />
           </TabsContent>
 
           <TabsContent value="settings" className="p-4 mt-0">
-            {settingsLoading ? (
-              <LoadingState />
-            ) : settingsError || !settings ? (
-              <ErrorState message="Failed to load settings. Please try again." />
-            ) : (
-              <AdminSettings
-                paymentSettings={settings.paymentSettings}
-                onUpdateSettings={handleUpdatePaymentSettings}
-                onUpdatePin={handleUpdatePin}
-              />
-            )}
+            <AdminSettings
+              paymentSettings={paymentSettings}
+              onUpdateSettings={onUpdatePaymentSettings}
+              onUpdatePin={onUpdatePin}
+            />
           </TabsContent>
         </div>
       </Tabs>
